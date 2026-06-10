@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Meteor Dash</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #000;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        
+        canvas {
+            border: 2px solid #0ff;
+            box-shadow: 0 0 30px #0ff, inset 0 0 50px rgba(0, 255, 255, 0.1);
+            background: radial-gradient(ellipse at center, #001a33 0%, #000511 50%, #000 100%);
+        }
+        
+        .ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #0ff;
+            font-size: 18px;
+            text-shadow: 0 0 10px #0ff;
+            z-index: 10;
+        }
+        
+        .hearts {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+        }
+        
+        .heart {
+            display: inline-block;
+            width: 30px;
+            height: 30px;
+            margin: 0 5px;
+            color: #f00;
+            text-shadow: 0 0 10px #f00;
+            font-size: 24px;
+        }
+        
+        .menu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(45deg, rgba(0, 17, 51, 0.95) 0%, rgba(0, 0, 17, 0.95) 50%, rgba(17, 0, 51, 0.95) 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #0ff;
+            text-align: center;
+            z-index: 20;
+            backdrop-filter: blur(10px);
+        }
+        
+        .menu h1 {
+            font-size: 48px;
+            text-shadow: 0 0 20px #0ff, 0 0 40px #0ff, 0 0 60px #0ff;
+            margin-bottom: 20px;
+            animation: glow 2s ease-in-out infinite alternate, float 3s ease-in-out infinite;
+            background: linear-gradient(45deg, #0ff, #f0f, #0ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .menu button {
+            background: linear-gradient(45deg, transparent, rgba(0, 255, 255, 0.1));
+            border: 2px solid #0ff;
+            color: #0ff;
+            padding: 15px 30px;
+            font-size: 20px;
+            margin: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        
+        .menu button:hover {
+            background: linear-gradient(45deg, #0ff, rgba(0, 255, 255, 0.3));
+            color: #000;
+            box-shadow: 0 0 30px #0ff, inset 0 0 20px rgba(0, 255, 255, 0.2);
+            transform: translateY(-3px) scale(1.05);
+        }
+        
+        .menu button::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        .menu button:hover::before {
+            left: 100%;
+        }
+        
+        @keyframes glow {
+            from { text-shadow: 0 0 20px #0ff, 0 0 40px #0ff; }
+            to { text-shadow: 0 0 30px #0ff, 0 0 50px #0ff, 0 0 70px #0ff; }
+        }
+        
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    
+    <div class="ui">
+        <div>Score: <span id="score">0</span></div>
+        <div>High Score: <span id="highScore">0</span></div>
+        <div>Time: <span id="time">0</span>s</div>
+    </div>
+    
+    <div class="hearts" id="hearts">
+        <span class="heart">♥</span>
+        <span class="heart">♥</span>
+        <span class="heart">♥</span>
+    </div>
+    
+    <div class="menu" id="startMenu">
+        <h1>NEON METEOR DASH</h1>
+        <p style="margin-bottom: 30px; font-size: 18px;">Navigate through space, avoid meteors, collect energy orbs!</p>
+        <button onclick="startGame()">START GAME</button>
+        <p style="margin-top: 20px;">Use WASD or Arrow Keys to move</p>
+    </div>
+    
+    <div class="menu hidden" id="gameOverMenu">
+        <h1>GAME OVER</h1>
+        <p id="finalScore" style="font-size: 24px; margin: 20px 0;"></p>
+        <p id="survivalTime" style="font-size: 18px; margin: 10px 0;"></p>
+        <button onclick="startGame()">PLAY AGAIN</button>
+        <button onclick="showStartMenu()">MAIN MENU</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game state
+        let gameState = 'menu'; // 'menu', 'playing', 'gameOver'
+        let score = 0;
+        let highScore = localStorage.getItem('highScore') || 0;
+        let health = 3;
+        let gameTime = 0;
+        let gameSpeed = 1;
+        let screenShake = 0;
+        let parallaxOffset = 0;
+        
+        // Player
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height - 100,
+            size: 15,
+            speed: 5,
+            trail: [],
+            particles: []
+        };
+        
+        // Game objects arrays
+        let stars = [];
+        let meteors = [];
+        let energyOrbs = [];
+        let particles = [];
+        let explosions = [];
+        
+        // Input handling
+        const keys = {};
+        let mouseX = player.x;
+        let mouseY = player.y;
+
+        
+        // Event listeners
+        document.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+        });
+        
+        document.addEventListener('keyup', (e) => {
+            keys[e.key.toLowerCase()] = false;
+        });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+        });
+        
+        // Initialize game
+        function init() {
+            // Create background stars with multiple layers
+            for (let i = 0; i < 150; i++) {
+                const layer = Math.floor(Math.random() * 3);
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    speed: (Math.random() * 2 + 0.5) * (layer + 1),
+                    size: Math.random() * (layer + 1) + 0.5,
+                    brightness: Math.random() * 0.5 + 0.5,
+                    layer: layer,
+                    twinkle: Math.random() * Math.PI * 2,
+                    twinkleSpeed: Math.random() * 0.02 + 0.01
+                });
+            }
+            
+            document.getElementById('highScore').textContent = highScore;
+        }
+        
+        // Start game
+        function startGame() {
+            gameState = 'playing';
+            score = 0;
+            health = 3;
+            gameTime = 0;
+            gameSpeed = 1;
+            
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 100;
+            player.trail = [];
+            
+            meteors = [];
+            energyOrbs = [];
+            particles = [];
+            explosions = [];
+            
+            document.getElementById('startMenu').classList.add('hidden');
+            document.getElementById('gameOverMenu').classList.add('hidden');
+            
+            updateHearts();
+            gameLoop();
+        }
+        
+        // Show start menu
+        function showStartMenu() {
+            gameState = 'menu';
+            document.getElementById('startMenu').classList.remove('hidden');
+            document.getElementById('gameOverMenu').classList.add('hidden');
+        }
+        
+        // Game over
+        function gameOver() {
+            gameState = 'gameOver';
+            
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('highScore', highScore);
+                document.getElementById('highScore').textContent = highScore;
+            }
+            
+            document.getElementById('finalScore').textContent = `Final Score: ${score}`;
+            document.getElementById('survivalTime').textContent = `Survived: ${Math.floor(gameTime)}s`;
+            document.getElementById('gameOverMenu').classList.remove('hidden');
+            
+            // Create explosion at player position
+            createExplosion(player.x, player.y, 30);
+        }
+
+        
+        // Update hearts display
+        function updateHearts() {
+            const hearts = document.querySelectorAll('.heart');
+            hearts.forEach((heart, index) => {
+                heart.style.opacity = index < health ? '1' : '0.3';
+            });
+        }
+        
+        // Create meteor
+        function createMeteor() {
+            meteors.push({
+                x: Math.random() * canvas.width,
+                y: -50,
+                size: Math.random() * 30 + 20,
+                speed: Math.random() * 3 + 2,
+                rotation: 0,
+                rotationSpeed: (Math.random() - 0.5) * 0.1
+            });
+        }
+        
+        // Create energy orb
+        function createEnergyOrb() {
+            energyOrbs.push({
+                x: Math.random() * canvas.width,
+                y: -30,
+                size: 15,
+                speed: Math.random() * 2 + 1,
+                glow: 0,
+                pulse: Math.random() * Math.PI * 2
+            });
+        }
+        
+        // Create particle
+        function createParticle(x, y, color = '#0ff', count = 1) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x + (Math.random() - 0.5) * 10,
+                    y: y + (Math.random() - 0.5) * 10,
+                    vx: (Math.random() - 0.5) * 4,
+                    vy: (Math.random() - 0.5) * 4,
+                    size: Math.random() * 3 + 1,
+                    color: color,
+                    life: 60,
+                    maxLife: 60
+                });
+            }
+        }
+        
+        // Create explosion
+        function createExplosion(x, y, count = 20) {
+            for (let i = 0; i < count; i++) {
+                const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+                const speed = Math.random() * 8 + 3;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 6 + 2,
+                    color: ['#ff0', '#f80', '#f00', '#f0f'][Math.floor(Math.random() * 4)],
+                    life: 40,
+                    maxLife: 40,
+                    gravity: 0.1
+                });
+            }
+            
+            // Add secondary explosion particles
+            for (let i = 0; i < count / 2; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 4 + 1;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: Math.random() * 3 + 1,
+                    color: '#fff',
+                    life: 60,
+                    maxLife: 60,
+                    gravity: 0.05
+                });
+            }
+            screenShake = 20;
+        }
+        
+        // Update game objects
+        function update() {
+            if (gameState !== 'playing') return;
+            
+            gameTime += 1/60;
+            gameSpeed = 1 + gameTime * 0.02;
+            
+            // Update player position
+            if (keys['a'] || keys['arrowleft']) {
+                player.x = Math.max(player.size, player.x - player.speed);
+            }
+            if (keys['d'] || keys['arrowright']) {
+                player.x = Math.min(canvas.width - player.size, player.x + player.speed);
+            }
+            if (keys['w'] || keys['arrowup']) {
+                player.y = Math.max(player.size, player.y - player.speed);
+            }
+            if (keys['s'] || keys['arrowdown']) {
+                player.y = Math.min(canvas.height - player.size, player.y + player.speed);
+            }
+
+            
+            // Mouse control (optional)
+            const targetX = mouseX;
+            const targetY = mouseY;
+            const dx = targetX - player.x;
+            const dy = targetY - player.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance > 5) {
+                player.x += (dx / distance) * player.speed * 0.1;
+                player.y += (dy / distance) * player.speed * 0.1;
+            }
+            
+            // Add player trail
+            player.trail.unshift({x: player.x, y: player.y});
+            if (player.trail.length > 8) player.trail.pop();
+            
+            // Update stars with parallax and twinkling
+            parallaxOffset += gameSpeed * 0.5;
+            stars.forEach(star => {
+                star.y += star.speed * gameSpeed * (1 + star.layer * 0.3);
+                star.twinkle += star.twinkleSpeed;
+                star.brightness = 0.3 + Math.sin(star.twinkle) * 0.4 + star.layer * 0.1;
+                
+                if (star.y > canvas.height + 10) {
+                    star.y = -10;
+                    star.x = Math.random() * canvas.width;
+                }
+            });
+            
+            // Spawn meteors
+            if (Math.random() < 0.02 * gameSpeed) {
+                createMeteor();
+            }
+            
+            // Spawn energy orbs
+            if (Math.random() < 0.015) {
+                createEnergyOrb();
+            }
+            
+            // Update meteors
+            meteors.forEach((meteor, index) => {
+                meteor.y += meteor.speed * gameSpeed;
+                meteor.rotation += meteor.rotationSpeed;
+                
+                // Check collision with player
+                const dx = meteor.x - player.x;
+                const dy = meteor.y - player.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < meteor.size / 2 + player.size) {
+                    meteors.splice(index, 1);
+                    health--;
+                    updateHearts();
+                    createExplosion(meteor.x, meteor.y);
+                    
+                    if (health <= 0) {
+                        gameOver();
+                        return;
+                    }
+                }
+                
+                // Remove meteors that are off screen
+                if (meteor.y > canvas.height + 100) {
+                    meteors.splice(index, 1);
+                }
+            });
+            
+            // Update energy orbs
+            energyOrbs.forEach((orb, index) => {
+                orb.y += orb.speed * gameSpeed;
+                orb.pulse += 0.1;
+                orb.glow = Math.sin(orb.pulse) * 0.5 + 0.5;
+                
+                // Check collision with player
+                const dx = orb.x - player.x;
+                const dy = orb.y - player.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < orb.size + player.size) {
+                    energyOrbs.splice(index, 1);
+                    score += 10;
+                    createParticle(orb.x, orb.y, '#0f0', 5);
+                }
+                
+                // Remove orbs that are off screen
+                if (orb.y > canvas.height + 50) {
+                    energyOrbs.splice(index, 1);
+                }
+            });
+
+            
+            // Update particles
+            particles.forEach((particle, index) => {
+                particle.x += particle.vx;
+                particle.y += particle.vy;
+                if (particle.gravity) {
+                    particle.vy += particle.gravity;
+                }
+                particle.life--;
+                
+                if (particle.life <= 0) {
+                    particles.splice(index, 1);
+                }
+            });
+            
+            // Create enhanced player particles
+            if (Math.random() < 0.5) {
+                for (let i = 0; i < 3; i++) {
+                    particles.push({
+                        x: player.x + (Math.random() - 0.5) * 25,
+                        y: player.y + 15,
+                        vx: (Math.random() - 0.5) * 2,
+                        vy: Math.random() * 3 + 1,
+                        size: Math.random() * 2 + 1,
+                        color: ['#0ff', '#00f', '#f0f'][Math.floor(Math.random() * 3)],
+                        life: 30,
+                        maxLife: 30
+                    });
+                }
+            }
+            
+            // Update screen shake
+            if (screenShake > 0) {
+                screenShake--;
+            }
+            
+            // Update UI
+            document.getElementById('score').textContent = score;
+            document.getElementById('time').textContent = Math.floor(gameTime);
+        }
+        
+        // Draw everything
+        function draw() {
+            // Clear canvas with screen shake
+            const shakeX = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+            const shakeY = screenShake > 0 ? (Math.random() - 0.5) * screenShake : 0;
+            
+            ctx.save();
+            ctx.translate(shakeX, shakeY);
+            ctx.clearRect(-shakeX, -shakeY, canvas.width, canvas.height);
+            
+            // Draw background with enhanced gradient and nebula effect
+            const gradient = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, 
+                                                    canvas.width/2, canvas.height/2, 500);
+            gradient.addColorStop(0, 'rgba(0, 34, 68, 0.8)');
+            gradient.addColorStop(0.4, 'rgba(17, 0, 51, 0.6)');
+            gradient.addColorStop(0.8, 'rgba(0, 17, 34, 0.4)');
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 1)');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Add moving nebula clouds
+            for (let i = 0; i < 3; i++) {
+                const nebulaGradient = ctx.createRadialGradient(
+                    (canvas.width * 0.3 * (i + 1)) + Math.sin(gameTime * 0.001 + i) * 100,
+                    (canvas.height * 0.4) + Math.cos(gameTime * 0.0008 + i) * 80,
+                    0,
+                    (canvas.width * 0.3 * (i + 1)) + Math.sin(gameTime * 0.001 + i) * 100,
+                    (canvas.height * 0.4) + Math.cos(gameTime * 0.0008 + i) * 80,
+                    200
+                );
+                nebulaGradient.addColorStop(0, `rgba(${[68, 0, 102][i] || 0}, ${[0, 68, 102][i] || 0}, ${[102, 68, 0][i] || 102}, 0.1)`);
+                nebulaGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = nebulaGradient;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            
+            // Draw layered stars with enhanced effects
+            stars.forEach(star => {
+                const alpha = star.brightness * (0.6 + star.layer * 0.2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                
+                // Add color variation based on layer
+                const colors = ['rgba(255, 255, 255, ', 'rgba(150, 200, 255, ', 'rgba(255, 200, 150, '];
+                ctx.fillStyle = colors[star.layer] + alpha + ')';
+                
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Enhanced glow effect
+                ctx.shadowBlur = 3 + star.layer * 2 + Math.sin(star.twinkle) * 2;
+                ctx.shadowColor = colors[star.layer] + '0.8)';
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size * 0.3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                // Add cross-shaped lens flare for brighter stars
+                if (star.layer === 2 && star.brightness > 0.8) {
+                    ctx.strokeStyle = colors[star.layer] + '0.3)';
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(star.x - star.size * 2, star.y);
+                    ctx.lineTo(star.x + star.size * 2, star.y);
+                    ctx.moveTo(star.x, star.y - star.size * 2);
+                    ctx.lineTo(star.x, star.y + star.size * 2);
+                    ctx.stroke();
+                }
+            });
+            
+            if (gameState === 'playing') {
+                // Draw enhanced player trail
+                ctx.strokeStyle = '#0ff';
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#0ff';
+                
+                for (let i = 1; i < player.trail.length; i++) {
+                    const alpha = (player.trail.length - i) / player.trail.length;
+                    ctx.globalAlpha = alpha * 0.8;
+                    ctx.lineWidth = 3 * alpha;
+                    ctx.beginPath();
+                    ctx.moveTo(player.trail[i-1].x, player.trail[i-1].y);
+                    ctx.lineTo(player.trail[i].x, player.trail[i].y);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+                ctx.shadowBlur = 0;
+
+                
+                // Draw enhanced player ship
+                ctx.fillStyle = '#0ff';
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#0ff';
+                ctx.beginPath();
+                
+                // Main ship body
+                ctx.moveTo(player.x, player.y - player.size);
+                ctx.lineTo(player.x - player.size * 0.7, player.y + player.size);
+                ctx.lineTo(player.x, player.y + player.size * 0.5);
+                ctx.lineTo(player.x + player.size * 0.7, player.y + player.size);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Ship wings
+                ctx.fillStyle = '#00f';
+                ctx.beginPath();
+                ctx.moveTo(player.x - player.size * 0.5, player.y);
+                ctx.lineTo(player.x - player.size * 1.2, player.y + player.size * 0.8);
+                ctx.lineTo(player.x - player.size * 0.7, player.y + player.size);
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.moveTo(player.x + player.size * 0.5, player.y);
+                ctx.lineTo(player.x + player.size * 1.2, player.y + player.size * 0.8);
+                ctx.lineTo(player.x + player.size * 0.7, player.y + player.size);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Ship core with pulsing effect
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#fff';
+                const pulseSize = player.size * 0.4 + Math.sin(gameTime * 0.1) * 2;
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, pulseSize, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                // Draw meteors
+                meteors.forEach(meteor => {
+                    ctx.save();
+                    ctx.translate(meteor.x, meteor.y);
+                    ctx.rotate(meteor.rotation);
+                    
+                    // Draw meteor with glow
+                    ctx.fillStyle = '#f80';
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#f80';
+                    
+                    // Draw jagged meteor shape
+                    ctx.beginPath();
+                    const points = 8;
+                    for (let i = 0; i < points; i++) {
+                        const angle = (i / points) * Math.PI * 2;
+                        const radius = meteor.size / 2 * (0.8 + Math.random() * 0.4);
+                        const x = Math.cos(angle) * radius;
+                        const y = Math.sin(angle) * radius;
+                        
+                        if (i === 0) {
+                            ctx.moveTo(x, y);
+                        } else {
+                            ctx.lineTo(x, y);
+                        }
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    
+                    // Draw meteor core
+                    ctx.fillStyle = '#ff0';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, meteor.size * 0.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                    ctx.shadowBlur = 0;
+                });
+                
+                // Draw energy orbs
+                energyOrbs.forEach(orb => {
+                    ctx.fillStyle = `rgba(0, 255, 0, ${0.8 + orb.glow * 0.2})`;
+                    ctx.shadowBlur = 15 + orb.glow * 10;
+                    ctx.shadowColor = '#0f0';
+                    ctx.beginPath();
+                    ctx.arc(orb.x, orb.y, orb.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    // Draw inner glow
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.arc(orb.x, orb.y, orb.size * 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                });
+            }
+
+            
+            // Draw particles
+            particles.forEach(particle => {
+                const alpha = particle.life / particle.maxLife;
+                ctx.fillStyle = particle.color.replace(')', `, ${alpha})`).replace('rgb', 'rgba');
+                ctx.shadowBlur = 5;
+                ctx.shadowColor = particle.color;
+                ctx.beginPath();
+                ctx.arc(particle.x, particle.y, particle.size * alpha, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.shadowBlur = 0;
+            
+            ctx.restore();
+        }
+        
+        // Main game loop
+        function gameLoop() {
+            update();
+            draw();
+            
+            if (gameState === 'playing') {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+        
+        // Initialize the game
+        init();
+        
+    </script>
+</body>
+</html>
